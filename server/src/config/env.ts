@@ -5,7 +5,7 @@ const booleanFromString = z
   .enum(["true", "false"])
   .transform((value) => value === "true");
 
-const isTest = process.env.NODE_ENV === "test";
+const isTest = process.env.NODE_ENV === "test" || process.env.VITEST === "true";
 
 const envSchema = z.object({
   NODE_ENV: z

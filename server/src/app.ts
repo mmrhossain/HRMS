@@ -1,9 +1,9 @@
 import cors from "cors";
+import { randomUUID } from "node:crypto";
 import express from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { corsOptions } from "./config/cors.js";
-import { env } from "./config/env.js";
 import { logger } from "./config/logger.js";
 import {
   errorMiddleware,
@@ -17,14 +17,13 @@ export const createApp = () => {
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(cors(corsOptions));
-  app.use(express.json({ limit: "1mb" }));
   app.use(
     pinoHttp({
       logger,
       genReqId: (req) => {
         const requestId = req.headers["x-request-id"];
         if (typeof requestId === "string") return requestId;
-        return crypto.randomUUID();
+        return randomUUID();
       },
       customProps: (req, res) => ({
         requestId: req.id,
@@ -32,6 +31,7 @@ export const createApp = () => {
       }),
     }),
   );
+  app.use(express.json({ limit: "1mb" }));
 
   app.set("etag", false);
   app.use("/api/v1", routes);
@@ -42,4 +42,3 @@ export const createApp = () => {
 };
 
 export const app = createApp();
-void env;

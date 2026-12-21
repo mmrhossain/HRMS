@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma } from "../../database/prisma.js";
 
 const EMPLOYEE_NUMBER_COUNTER_KEY = "EMPLOYEE_NUMBER";
 const EMPLOYEE_NUMBER_PREFIX = "EMP";
