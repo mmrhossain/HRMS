@@ -1,33 +1,58 @@
 # Database
 
-Prisma 7 is configured for PostgreSQL. Phase 2 will add the core HRMS models and migrations.
-
-Set `DATABASE_URL` in `.env` before running Prisma commands that require database configuration.
+Prisma 7 uses PostgreSQL through the `@prisma/adapter-pg` driver adapter. The
+schema is in `prisma/schema.prisma`; migrations are stored in
+`prisma/migrations/` and must be applied with Prisma Migrate in deployed
+environments. Do not use `db push` as a production migration strategy.
 
 ## Core schema
 
-The initial migration includes organizations, organizational units, employees, profiles,
-effective-dated employment assignments, lifecycle events, users/sessions, RBAC,
-documents, and audit logs.
+The schema covers organization settings, branches, departments, designations,
+job grades, work locations, employees and profiles, effective dated assignments,
+lifecycle events, users and sessions, roles and permissions, employee document
+metadata, and audit logs. Employee accounts and user login accounts are separate
+records. File contents belong in secure object storage; `EmployeeDocument`
+stores metadata and a storage key.
 
-Employee identifiers use PostgreSQL sequence `employee_id_seq` and are generated as
-`EMP-0001`, `EMP-0002`, and so on. The identifier is a required, unique database default
-and is not a separate Prisma sequence model.
+Date-only values use PostgreSQL `DATE`; event and audit timestamps use
+`TIMESTAMPTZ(6)`. Relations use restrictive deletion where history must remain
+available. Auth sessions and RBAC join rows cascade when their owning user or
+role is removed.
 
-The migration also adds date constraints, assignment overlap protection using
-`btree_gist`, and restrict-style foreign keys for important historical records.
+## Employee IDs
 
-Database integration tests require a running PostgreSQL instance. Docker/PostgreSQL was
-not available in the implementation environment, so migration application and seed
-execution remain to be performed with a configured database.
+`Employee.employeeId` is required and unique. The backend formats identifiers as
+`EMP-0001`, `EMP-0002`, and so on. A transaction locks the `EMPLOYEE_ID` row in
+`Counter`, reads its current value, and increments it before returning the ID.
+The counter is initialized by the seed script. The unique employee ID constraint
+is the final duplicate safeguard.
 
-## AuditLog monthly partitioning
+## Database constraints
 
-`AuditLog` is currently an indexed table. For a production volume that warrants
-partitioning, convert it to a range-partitioned table on `occurredAt` and create
-monthly partitions (for example `AuditLog_2026_01` through `AuditLog_2026_12`)
-in advance. Keep the partition key in every primary key/unique constraint and create
-the partitioned table only during a maintenance window or initial schema setup.
-Application inserts should target the parent table so PostgreSQL routes rows to the
-correct month partition; add a scheduled job to create future partitions and archive
-or detach old partitions according to retention policy.
+The follow-up migration adds PostgreSQL checks for fiscal-year month bounds,
+employment dates and separation details, positive counters, nonnegative login
+attempts and document sizes, valid session expiry, assignment date ranges, and
+role scope fields. It also adds a GiST exclusion constraint preventing inclusive
+effective date ranges for one employee from overlapping. The `btree_gist`
+extension is required.
+
+`UserRole` uniqueness uses `NULLS NOT DISTINCT` so unscoped role assignments are
+unique too. This requires PostgreSQL 15 or later.
+
+## Seed data
+
+Run `npm run prisma:seed` (or `npx prisma db seed`) after applying migrations.
+The script idempotently creates the seven built-in roles, the initial permission
+catalogue, role-to-permission grants, and the employee ID counter. Prisma 7 only
+runs seed scripts when explicitly requested.
+
+## Database tests
+
+The normal test suite never connects to a database. Database integration tests
+run only when `HRMS_TEST_DATABASE_URL` is set to a dedicated database whose name
+ends in `_test` or `-test`. Set `DATABASE_URL` to that same URL, run
+`npx prisma migrate deploy`, then run `npm test`; never point it at the
+development or production database.
+
+Audit log partitioning is not enabled. If data volume later warrants it, plan a
+separate migration and retention process for range partitions on `occurredAt`.

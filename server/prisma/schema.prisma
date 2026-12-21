@@ -79,7 +79,7 @@ enum DocumentVerificationStatus {
   REJECTED
 }
 
-model CompanySettings {
+model Organization {
   id                   String   @id @default(uuid())
   name                 String
   legalName            String?
@@ -156,7 +156,7 @@ model WorkLocation {
 
 model Employee {
   id               String           @id @default(uuid())
-  employeeNumber   String           @unique
+  employeeId       String           @unique
   employmentStatus EmploymentStatus @default(ONBOARDING)
   employmentType   EmploymentType   @default(PERMANENT)
   hireDate         DateTime         @db.Date
