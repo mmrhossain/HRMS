@@ -1,0 +1,401 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+enum EmploymentStatus {
+  ONBOARDING
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  SEPARATED
+}
+
+enum EmploymentType {
+  PERMANENT
+  CONTRACT
+  INTERN
+  PART_TIME
+  CONSULTANT
+}
+
+enum SeparationType {
+  RESIGNED
+  TERMINATED
+  RETIRED
+  CONTRACT_END
+  DEATH
+}
+
+enum LifecycleEventType {
+  HIRED
+  ONBOARDING_STARTED
+  PROBATION_STARTED
+  CONFIRMED
+  PROMOTED
+  TRANSFERRED
+  RESIGNED
+  TERMINATED
+  REINSTATED
+  SUSPENDED
+  LEAVE_STARTED
+  LEAVE_ENDED
+  SALARY_REVISED
+  CONTRACT_RENEWED
+  REHIRED
+}
+
+enum RoleScopeType {
+  ALL
+  BRANCH
+  DEPARTMENT
+  SELF
+  DIRECT_REPORTS
+}
+
+enum EmployeeDocumentType {
+  NID
+  PASSPORT
+  TIN
+  CONTRACT
+  CERTIFICATE
+  PHOTO
+  OTHER
+}
+
+enum DocumentVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model CompanySettings {
+  id                   String   @id @default(uuid())
+  name                 String
+  legalName            String?
+  timezone             String   @default("Asia/Dhaka")
+  defaultCurrency      String   @default("BDT")
+  weekendDays          Int[]    @default([5, 6])
+  fiscalYearStartMonth Int
+  logoKey              String?
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  departments    Department[]
+  assignments    EmploymentAssignment[]
+  scopeUserRoles UserRole[]
+}
+
+model Department {
+  id        String   @id @default(uuid())
+  branchId  String?
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  branch         Branch?                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignments    EmploymentAssignment[]
+  scopeUserRoles UserRole[]
+
+  @@index([branchId])
+}
+
+model Designation {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  assignments EmploymentAssignment[]
+}
+
+model JobGrade {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  assignments EmploymentAssignment[]
+}
+
+model WorkLocation {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  assignments EmploymentAssignment[]
+}
+
+model Employee {
+  id               String           @id @default(uuid())
+  employeeNumber   String           @unique
+  employmentStatus EmploymentStatus @default(ONBOARDING)
+  employmentType   EmploymentType   @default(PERMANENT)
+  hireDate         DateTime         @db.Date
+  probationEndDate DateTime?        @db.Date
+  confirmationDate DateTime?        @db.Date
+  separationType   SeparationType?
+  separationReason String?
+  lastWorkingDate  DateTime?        @db.Date
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(6)
+
+  profile            EmployeeProfile?
+  assignments        EmploymentAssignment[]
+  lifecycleEvents    EmployeeLifecycleEvent[]
+  documents          EmployeeDocument[]
+  user               User?
+  managedAssignments EmploymentAssignment[]   @relation("AssignmentManager")
+
+  @@index([employmentStatus])
+}
+
+model Counter {
+  key       String   @id
+  nextValue Int      @default(1)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+}
+
+model EmployeeProfile {
+  id            String    @id @default(uuid())
+  employeeId    String    @unique
+  firstName     String
+  middleName    String?
+  lastName      String
+  personalEmail String?   @unique
+  workEmail     String?   @unique
+  phone         String?
+  dateOfBirth   DateTime? @db.Date
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(6)
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+}
+
+model EmploymentAssignment {
+  id             String    @id @default(uuid())
+  employeeId     String
+  branchId       String?
+  departmentId   String?
+  designationId  String?
+  jobGradeId     String?
+  workLocationId String?
+  managerId      String?
+  effectiveFrom  DateTime  @db.Date
+  effectiveTo    DateTime? @db.Date
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
+
+  employee            Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  branch              Branch?                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  department          Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  designation         Designation?             @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  jobGrade            JobGrade?                @relation(fields: [jobGradeId], references: [id], onDelete: Restrict)
+  workLocation        WorkLocation?            @relation(fields: [workLocationId], references: [id], onDelete: Restrict)
+  manager             Employee?                @relation("AssignmentManager", fields: [managerId], references: [id], onDelete: Restrict)
+  lifecycleEventsFrom EmployeeLifecycleEvent[] @relation("LifecycleFromAssignment")
+  lifecycleEventsTo   EmployeeLifecycleEvent[] @relation("LifecycleToAssignment")
+
+  @@index([employeeId, effectiveFrom, effectiveTo])
+  @@index([branchId])
+  @@index([departmentId])
+  @@index([designationId])
+  @@index([jobGradeId])
+  @@index([workLocationId])
+  @@index([managerId])
+}
+
+model EmployeeLifecycleEvent {
+  id               String             @id @default(uuid())
+  employeeId       String
+  type             LifecycleEventType
+  occurredAt       DateTime           @db.Timestamptz(6)
+  effectiveDate    DateTime           @db.Date
+  notes            String?
+  reason           String?
+  createdByUserId  String?
+  fromAssignmentId String?
+  toAssignmentId   String?
+  payload          Json?
+  createdAt        DateTime           @default(now()) @db.Timestamptz(6)
+
+  employee       Employee              @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  createdByUser  User?                 @relation("LifecycleCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  fromAssignment EmploymentAssignment? @relation("LifecycleFromAssignment", fields: [fromAssignmentId], references: [id], onDelete: Restrict)
+  toAssignment   EmploymentAssignment? @relation("LifecycleToAssignment", fields: [toAssignmentId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, occurredAt])
+  @@index([createdByUserId])
+  @@index([fromAssignmentId])
+  @@index([toAssignmentId])
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  employeeId          String?   @unique
+  email               String    @unique
+  password            String
+  isActive            Boolean   @default(true)
+  lastLoginAt         DateTime? @db.Timestamptz(6)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime? @db.Timestamptz(6)
+  passwordChangedAt   DateTime? @db.Timestamptz(6)
+  mustChangePassword  Boolean   @default(false)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(6)
+
+  employee               Employee?                @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  authSessions           AuthSession[]
+  userRoles              UserRole[]
+  lifecycleEventsCreated EmployeeLifecycleEvent[] @relation("LifecycleCreatedBy")
+  userRolesAssigned      UserRole[]               @relation("RoleAssignedBy")
+  documentsUploaded      EmployeeDocument[]       @relation("DocumentUploadedBy")
+}
+
+model AuthSession {
+  id                  String    @id @default(uuid())
+  userId              String
+  refreshTokenHash    String    @unique
+  expiresAt           DateTime  @db.Timestamptz(6)
+  revokedAt           DateTime? @db.Timestamptz(6)
+  ipAddress           String?
+  userAgent           String?
+  lastUsedAt          DateTime? @db.Timestamptz(6)
+  replacedBySessionId String?   @unique
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBySession AuthSession? @relation("SessionReplacement", fields: [replacedBySessionId], references: [id], onDelete: SetNull)
+  replacesSession   AuthSession? @relation("SessionReplacement")
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  rolePermissions RolePermission[]
+}
+
+model UserRole {
+  id                String        @id @default(uuid())
+  userId            String
+  roleId            String
+  scopeType         RoleScopeType @default(ALL)
+  scopeBranchId     String?
+  scopeDepartmentId String?
+  assignedByUserId  String?
+  createdAt         DateTime      @default(now()) @db.Timestamptz(6)
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  scopeBranch     Branch?     @relation(fields: [scopeBranchId], references: [id], onDelete: Restrict)
+  scopeDepartment Department? @relation(fields: [scopeDepartmentId], references: [id], onDelete: Restrict)
+  assignedByUser  User?       @relation("RoleAssignedBy", fields: [assignedByUserId], references: [id], onDelete: Restrict)
+
+  // Uniqueness per (user, role, scope) is enforced by a raw SQL index
+  // (user_role_unique_scope) because Prisma can't express NULLS NOT DISTINCT.
+  // Scope/type consistency is enforced by the CHECK user_role_scope_matches.
+  @@index([userId])
+  @@index([roleId])
+  @@index([scopeBranchId])
+  @@index([scopeDepartmentId])
+  @@index([assignedByUserId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model EmployeeDocument {
+  id                 String                     @id @default(uuid())
+  employeeId         String
+  documentType       EmployeeDocumentType
+  fileName           String
+  storageKey         String                     @unique
+  mimeType           String
+  sizeBytes          BigInt
+  uploadedByUserId   String?
+  expiresAt          DateTime?                  @db.Timestamptz(6)
+  checksum           String?
+  isConfidential     Boolean                    @default(false)
+  deletedAt          DateTime?                  @db.Timestamptz(6)
+  verificationStatus DocumentVerificationStatus @default(PENDING)
+  createdAt          DateTime                   @default(now()) @db.Timestamptz(6)
+
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  uploadedBy User?    @relation("DocumentUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId])
+  @@index([documentType])
+  @@index([uploadedByUserId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  action      String
+  entityType  String
+  entityId    String
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  requestId   String?
+  before      Json?
+  after       Json?
+  occurredAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entityType, entityId])
+  @@index([actorUserId])
+  @@index([occurredAt])
+}

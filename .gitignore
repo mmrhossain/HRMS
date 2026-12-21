@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build and test output
+dist/
+build/
+coverage/
+
+# Environment and local configuration
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Generated Prisma client
+/server/generated/prisma/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+
+# Local/tool skill mirrors (canonical skills live in server/.agents)
+server/.claude
+server/.windsurf
+server/.agents
