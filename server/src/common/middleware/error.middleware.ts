@@ -7,7 +7,7 @@ import { AppError, ValidationError } from "../errors/app-error.js";
 export const notFoundMiddleware: RequestHandler = (req, res) => {
   res.status(404).json({
     success: false,
-    message: `Route ${req.method} ${req.originalUrl} not found`,
+    message: `Route ${req.method} ${req.path} not found`,
     error: {
       code: "NOT_FOUND",
     },
@@ -16,6 +16,22 @@ export const notFoundMiddleware: RequestHandler = (req, res) => {
 
 export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
   void next;
+
+  if (isBodyParserError(error)) {
+    const statusCode = error.status;
+    const message =
+      statusCode === 413
+        ? "Request body is too large"
+        : "Invalid JSON request body";
+    res.status(statusCode).json({
+      success: false,
+      message,
+      error: {
+        code: statusCode === 413 ? "PAYLOAD_TOO_LARGE" : "INVALID_JSON",
+      },
+    });
+    return;
+  }
 
   if (error instanceof ZodError) {
     const validationError = new ValidationError(
@@ -36,13 +52,25 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
   }
 
   if (isPrismaKnownError(error)) {
-    const mappedError = mapPrismaError(error.code);
+    const mappedError = mapPrismaError(error);
     res.status(mappedError.statusCode).json({
       success: false,
       message: mappedError.message,
       error: { code: mappedError.code },
     });
     return;
+  }
+
+  if (isPostgresError(error)) {
+    const mappedError = mapPostgresError(error);
+    if (mappedError) {
+      res.status(mappedError.statusCode).json({
+        success: false,
+        message: mappedError.message,
+        error: { code: mappedError.code },
+      });
+      return;
+    }
   }
 
   if (error instanceof AppError) {
@@ -62,7 +90,13 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
   }
 
   logger.error(
-    { err: error, requestId: req.headers["x-request-id"] },
+    {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      requestId: req.id,
+      ...(isPrismaKnownError(error) || isPostgresError(error)
+        ? { databaseCode: error.code }
+        : {}),
+    },
     "Unhandled application error",
   );
   res.status(500).json({
@@ -74,7 +108,19 @@ export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
   });
 };
 
-type PrismaKnownError = { code: string };
+type PrismaKnownError = { code: string; meta?: unknown };
+type PostgresError = { code: string; constraint?: string };
+type MappedError = { statusCode: number; code: string; message: string };
+
+const isBodyParserError = (
+  error: unknown,
+): error is { status: 400 | 413; type: string } =>
+  typeof error === "object" &&
+  error !== null &&
+  "status" in error &&
+  (error.status === 400 || error.status === 413) &&
+  "type" in error &&
+  (error.type === "entity.parse.failed" || error.type === "entity.too.large");
 
 const isPrismaKnownError = (error: unknown): error is PrismaKnownError =>
   typeof error === "object" &&
@@ -83,8 +129,24 @@ const isPrismaKnownError = (error: unknown): error is PrismaKnownError =>
   typeof error.code === "string" &&
   /^P\d{4}$/.test(error.code);
 
-const mapPrismaError = (code: string) => {
-  switch (code) {
+const isPostgresError = (error: unknown): error is PostgresError =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  typeof error.code === "string" &&
+  /^[0-9A-Z]{5}$/.test(error.code);
+
+const mapPrismaError = (error: PrismaKnownError): MappedError => {
+  const constraint = getConstraintName(error.meta);
+  if (constraint === "EmploymentAssignment_noOverlappingDates_excl") {
+    return {
+      statusCode: 409,
+      code: "CONFLICT",
+      message: "Employment assignments cannot overlap for an employee",
+    };
+  }
+
+  switch (error.code) {
     case "P2002":
       return {
         statusCode: 409,
@@ -99,6 +161,7 @@ const mapPrismaError = (code: string) => {
       };
     case "P2003":
     case "P2014":
+    case "P2004":
       return {
         statusCode: 409,
         code: "CONFLICT",
@@ -111,4 +174,47 @@ const mapPrismaError = (code: string) => {
         message: "An unexpected error occurred",
       };
   }
+};
+
+const mapPostgresError = (error: PostgresError): MappedError | undefined => {
+  if (
+    error.code === "23P01" &&
+    error.constraint === "EmploymentAssignment_noOverlappingDates_excl"
+  ) {
+    return {
+      statusCode: 409,
+      code: "CONFLICT",
+      message: "Employment assignments cannot overlap for an employee",
+    };
+  }
+
+  switch (error.code) {
+    case "23505":
+      return {
+        statusCode: 409,
+        code: "CONFLICT",
+        message: "A record with these details already exists",
+      };
+    case "23503":
+      return {
+        statusCode: 409,
+        code: "CONFLICT",
+        message: "The operation conflicts with related records",
+      };
+    case "23514":
+      return {
+        statusCode: 400,
+        code: "VALIDATION_ERROR",
+        message: "The submitted data violates a validation rule",
+      };
+    default:
+      return undefined;
+  }
+};
+
+const getConstraintName = (meta: unknown): string | undefined => {
+  if (typeof meta !== "object" || meta === null || !("constraint" in meta)) {
+    return undefined;
+  }
+  return typeof meta.constraint === "string" ? meta.constraint : undefined;
 };

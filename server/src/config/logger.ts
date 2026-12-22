@@ -3,5 +3,13 @@ import { env } from "./env.js";
 
 export const logger = pino({
   level: env.LOG_LEVEL,
-  redact: ["req.headers.cookie", "req.headers.authorization"],
+  redact: [
+    "req.headers.cookie",
+    "req.headers.authorization",
+    "req.headers.x-api-key",
+    "res.headers.set-cookie",
+    "*.password",
+    "*.token",
+    "*.secret",
+  ],
 });

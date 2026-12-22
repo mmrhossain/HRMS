@@ -1,20 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../generated/prisma/client.js";
+import { env } from "../config/env.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-const testDatabaseUrl = process.env.HRMS_TEST_DATABASE_URL;
+const testDatabaseUrl = env.NODE_ENV === "test" ? env.DATABASE_URL : undefined;
+const runDatabaseTests = process.env.RUN_DATABASE_INTEGRATION_TESTS === "true";
 
-if (testDatabaseUrl) {
+if (runDatabaseTests && !testDatabaseUrl) {
+  throw new Error(
+    "DATABASE_URL_TEST is required when RUN_DATABASE_INTEGRATION_TESTS is true",
+  );
+}
+
+if (runDatabaseTests && testDatabaseUrl) {
   const databaseName = new URL(testDatabaseUrl).pathname.slice(1);
   if (!/(?:_|-)test$/i.test(databaseName)) {
     throw new Error(
-      "HRMS_TEST_DATABASE_URL must point to a database ending in _test or -test",
+      "DATABASE_URL_TEST must point to a database ending in _test or -test",
     );
   }
 }
 
-const databaseTests = testDatabaseUrl ? describe : describe.skip;
+const databaseTests = runDatabaseTests ? describe : describe.skip;
 let prisma: PrismaClient | undefined;
 
 databaseTests("database constraints", () => {

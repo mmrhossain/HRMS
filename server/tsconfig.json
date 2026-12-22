@@ -1,9 +1,11 @@
 {
   "compilerOptions": {
-    "module": "ESNext",
-    "moduleResolution": "bundler",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "target": "ES2023",
     "strict": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
     "rootDir": ".",
     "outDir": "dist",
     "noEmitOnError": true,

@@ -49,10 +49,11 @@ runs seed scripts when explicitly requested.
 ## Database tests
 
 The normal test suite never connects to a database. Database integration tests
-run only when `HRMS_TEST_DATABASE_URL` is set to a dedicated database whose name
-ends in `_test` or `-test`. Set `DATABASE_URL` to that same URL, run
-`npx prisma migrate deploy`, then run `npm test`; never point it at the
-development or production database.
+run only when `RUN_DATABASE_INTEGRATION_TESTS=true` and `DATABASE_URL_TEST` is
+set to a dedicated database whose name ends in `_test` or `-test`. Keep
+`DATABASE_URL` and `DATABASE_URL_TEST` pointed at different databases, apply
+migrations to the test database, then run `npm test`; never point integration
+tests at the development or production database.
 
 Audit log partitioning is not enabled. If data volume later warrants it, plan a
 separate migration and retention process for range partitions on `occurredAt`.

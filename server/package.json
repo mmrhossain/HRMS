@@ -3,9 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^24.0.0 || ^26.0.0"
+  },
   "scripts": {
+    "postinstall": "prisma generate",
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "npm run prisma:generate && tsc -p tsconfig.json",
     "start": "node dist/src/server.js",
     "test": "vitest run",
     "lint": "eslint .",
@@ -16,30 +20,31 @@
     "prisma:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "cors": "2.8.6",
-    "dotenv": "^17.4.2",
+    "dotenv": "18.0.10",
     "express": "5.3.0",
     "helmet": "9.0.0",
-    "pg": "^8.23.1",
+    "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",
-    "@types/node": "^24.10.1",
-    "@types/pg": "^8.23.1",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
-    "eslint": "9.39.2",
+    "eslint": "10.17.0",
     "prettier": "3.10.3",
-    "prisma": "^7.10.1",
+    "prisma": "7.10.1",
     "supertest": "7.3.2",
-    "tsx": "^4.23.16",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "8.76.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
     "vitest": "5.1.2"
   },
   "allowScripts": {
