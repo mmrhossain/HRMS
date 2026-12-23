@@ -9,5 +9,7 @@ type AsyncController = (
 export const asyncHandler =
   (handler: AsyncController): RequestHandler =>
   (req, res, next) => {
-    void Promise.resolve(handler(req, res, next)).catch(next);
+    void Promise.resolve()
+      .then(() => handler(req, res, next))
+      .catch(next);
   };
