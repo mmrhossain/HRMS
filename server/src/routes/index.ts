@@ -1,13 +1,6 @@
 import { Router } from "express";
+import { getHealth } from "../modules/health/health.controller.js";
 
 export const routes = Router();
 
-routes.get("/health", (_req, res) => {
-  res.status(200).json({
-    success: true,
-    data: {
-      status: "healthy",
-      timestamp: new Date().toISOString(),
-    },
-  });
-});
+routes.get("/health", getHealth);

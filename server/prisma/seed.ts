@@ -1,28 +1,34 @@
+import bcrypt from "bcrypt";
+import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client.js";
+import { EMPLOYEE_COUNTER_KEY } from "../src/common/constants/employee.js";
 import { env } from "../src/config/env.js";
-
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
-});
 
 const permissions = [
   { key: "employee.read", description: "View employee records" },
   { key: "employee.create", description: "Create employee records" },
   { key: "employee.update", description: "Update employee records" },
-  { key: "employee.delete", description: "Delete employee records" },
   {
     key: "employee.view_sensitive",
     description: "View sensitive employee information",
   },
-  { key: "organization.read", description: "View organization structure" },
-  { key: "organization.manage", description: "Manage organization structure" },
+  { key: "organization.read", description: "View organization settings" },
+  { key: "organization.manage", description: "Manage organization settings" },
+  { key: "user.read", description: "View user accounts" },
   { key: "user.manage", description: "Manage user accounts" },
+  { key: "role.read", description: "View roles and permissions" },
   { key: "role.manage", description: "Manage roles and permissions" },
   { key: "audit.read", description: "View audit records" },
 ] as const;
 
-const roleDefinitions = [
+type PermissionKey = (typeof permissions)[number]["key"];
+
+const roleDefinitions: {
+  name: string;
+  description: string;
+  permissionKeys: readonly PermissionKey[];
+}[] = [
   {
     name: "SUPER_ADMIN",
     description: "Full access to HRMS administration",
@@ -63,11 +69,35 @@ const roleDefinitions = [
     description: "Read employee and audit records",
     permissionKeys: ["employee.read", "audit.read"],
   },
-] as const;
+];
 
-const main = async () => {
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+});
+
+const seed = async (): Promise<void> => {
+  const {
+    SEED_ADMIN_EMAIL,
+    SEED_ADMIN_PASSWORD,
+    SEED_ORGANIZATION_NAME,
+    SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH,
+  } = env;
+
+  if (
+    !SEED_ADMIN_EMAIL ||
+    !SEED_ADMIN_PASSWORD ||
+    !SEED_ORGANIZATION_NAME ||
+    SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH === undefined
+  ) {
+    throw new Error(
+      "Set SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_ORGANIZATION_NAME, and SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH before seeding",
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(SEED_ADMIN_PASSWORD, 12);
+
   await prisma.$transaction(async (transaction) => {
-    const permissionIds = new Map<string, string>();
+    const permissionIds = new Map<PermissionKey, string>();
 
     for (const permission of permissions) {
       const record = await transaction.permission.upsert({
@@ -79,6 +109,7 @@ const main = async () => {
       permissionIds.set(permission.key, record.id);
     }
 
+    const roleIds = new Map<string, string>();
     for (const role of roleDefinitions) {
       const record = await transaction.role.upsert({
         where: { name: role.name },
@@ -86,27 +117,79 @@ const main = async () => {
         create: { name: role.name, description: role.description },
         select: { id: true },
       });
+      roleIds.set(role.name, record.id);
 
+      await transaction.rolePermission.deleteMany({
+        where: { roleId: record.id },
+      });
       await transaction.rolePermission.createMany({
-        data: role.permissionKeys.map((key) => ({
-          roleId: record.id,
-          permissionId: permissionIds.get(key)!,
-        })),
+        data: role.permissionKeys.map((key) => {
+          const permissionId = permissionIds.get(key);
+          if (!permissionId) {
+            throw new Error(`Permission ${key} is not defined`);
+          }
+          return { roleId: record.id, permissionId };
+        }),
         skipDuplicates: true,
       });
     }
 
+    await transaction.$executeRaw`
+      INSERT INTO "Organization" (
+        "id",
+        "name",
+        "fiscalYearStartMonth",
+        "createdAt",
+        "updatedAt"
+      )
+      VALUES (
+        ${randomUUID()},
+        ${SEED_ORGANIZATION_NAME},
+        ${SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH},
+        NOW(),
+        NOW()
+      )
+      ON CONFLICT ((true)) DO NOTHING
+    `;
+
     await transaction.counter.upsert({
-      where: { key: "EMPLOYEE_ID" },
+      where: { key: EMPLOYEE_COUNTER_KEY },
       update: {},
-      create: { key: "EMPLOYEE_ID", nextValue: 1 },
+      create: { key: EMPLOYEE_COUNTER_KEY, nextValue: 1 },
+    });
+
+    const admin = await transaction.user.upsert({
+      where: { email: SEED_ADMIN_EMAIL },
+      update: {},
+      create: {
+        email: SEED_ADMIN_EMAIL,
+        password: passwordHash,
+        mustChangePassword: true,
+      },
+      select: { id: true },
+    });
+
+    const superAdminRoleId = roleIds.get("SUPER_ADMIN");
+    if (!superAdminRoleId) {
+      throw new Error("SUPER_ADMIN role is not defined");
+    }
+
+    await transaction.userRole.createMany({
+      data: [{ userId: admin.id, roleId: superAdminRoleId, scopeType: "ALL" }],
+      skipDuplicates: true,
     });
   });
 };
 
-main()
+seed()
+  .then(() => {
+    console.info("Database seed completed");
+  })
   .catch((error: unknown) => {
-    console.error("Database seeding failed", error);
+    console.error(
+      "Database seeding failed",
+      error instanceof Error ? error.name : "UnknownError",
+    );
     process.exitCode = 1;
   })
   .finally(async () => {

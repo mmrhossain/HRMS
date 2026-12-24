@@ -39,7 +39,19 @@ const envSchema = z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
     SEED_ADMIN_EMAIL: optionalValue(z.email()),
-    SEED_ADMIN_PASSWORD: optionalValue(z.string().min(12)),
+    SEED_ADMIN_PASSWORD: optionalValue(
+      z
+        .string()
+        .min(12)
+        .refine(
+          (password) => Buffer.byteLength(password, "utf8") <= 72,
+          "must not exceed 72 UTF-8 bytes when using bcrypt",
+        ),
+    ),
+    SEED_ORGANIZATION_NAME: optionalValue(z.string().trim().min(1)),
+    SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH: optionalValue(
+      z.coerce.number().int().min(1).max(12),
+    ),
   })
   .superRefine((config, context) => {
     if (config.NODE_ENV === "test" && !config.DATABASE_URL_TEST) {
@@ -85,6 +97,22 @@ const envSchema = z
         code: "custom",
         path: [hasSeedEmail ? "SEED_ADMIN_PASSWORD" : "SEED_ADMIN_EMAIL"],
         message: "must be set together with the other seed admin variable",
+      });
+    }
+
+    const hasOrganizationName = config.SEED_ORGANIZATION_NAME !== undefined;
+    const hasFiscalYearStartMonth =
+      config.SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH !== undefined;
+    if (hasOrganizationName !== hasFiscalYearStartMonth) {
+      context.addIssue({
+        code: "custom",
+        path: [
+          hasOrganizationName
+            ? "SEED_ORGANIZATION_FISCAL_YEAR_START_MONTH"
+            : "SEED_ORGANIZATION_NAME",
+        ],
+        message:
+          "must be set together with the other organization seed variable",
       });
     }
 

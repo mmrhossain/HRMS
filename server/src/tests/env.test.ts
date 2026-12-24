@@ -43,4 +43,23 @@ describe("environment validation", () => {
       }),
     ).toThrow("COOKIE_SECURE");
   });
+
+  it("rejects bcrypt seed passwords over 72 UTF-8 bytes", () => {
+    expect(() =>
+      parseEnvironment({
+        ...validTestEnvironment,
+        SEED_ADMIN_EMAIL: "admin@example.com",
+        SEED_ADMIN_PASSWORD: "a".repeat(73),
+      }),
+    ).toThrow("72 UTF-8 bytes");
+  });
+
+  it("requires both organization seed values together", () => {
+    expect(() =>
+      parseEnvironment({
+        ...validTestEnvironment,
+        SEED_ORGANIZATION_NAME: "Example Organization",
+      }),
+    ).toThrow("must be set together");
+  });
 });

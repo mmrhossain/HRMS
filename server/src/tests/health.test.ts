@@ -1,15 +1,52 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 import { app } from "../app.js";
+import * as database from "../database/prisma.js";
 
 describe("health endpoint", () => {
+  let databaseCheck: MockInstance<typeof database.checkDatabase>;
+
+  beforeEach(() => {
+    databaseCheck = vi.spyOn(database, "checkDatabase").mockResolvedValue();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("returns a healthy response", async () => {
     const response = await request(app).get("/api/v1/health");
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(response.body.data.status).toBe("healthy");
+    expect(response.body.data.database).toBe("connected");
+    expect(databaseCheck).toHaveBeenCalledOnce();
     expect(response.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("returns service unavailable when the database check fails", async () => {
+    databaseCheck.mockRejectedValue(new Error("private database details"));
+
+    const response = await request(app).get("/api/v1/health");
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      success: false,
+      message: "Service temporarily unavailable",
+      error: { code: "DATABASE_UNAVAILABLE" },
+    });
+    expect(JSON.stringify(response.body)).not.toContain(
+      "private database details",
+    );
   });
 
   it("preserves a valid request ID and rejects unsafe values", async () => {
