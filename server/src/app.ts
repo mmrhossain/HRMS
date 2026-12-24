@@ -1,4 +1,5 @@
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import { randomUUID } from "node:crypto";
 import express from "express";
 import helmet from "helmet";
@@ -48,6 +49,7 @@ export const createApp = () => {
     next();
   });
   app.use(express.json({ limit: "1mb" }));
+  app.use(cookieParser());
 
   app.set("etag", false);
   app.use("/api/v1", routes);
