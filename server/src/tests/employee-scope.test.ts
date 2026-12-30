@@ -1,10 +1,50 @@
 import { describe, expect, it } from "vitest";
 import {
+  canCreateEmployeeInScope,
   employeeRecordScopeWhere,
   employeeScopeWhere,
 } from "../modules/access-control/employee-scope.js";
 
 describe("employee scope filters", () => {
+  it("limits employee creation to assigned branch or department scopes", () => {
+    expect(
+      canCreateEmployeeInScope(
+        [
+          {
+            scopeType: "BRANCH",
+            scopeBranchId: "branch-a",
+            scopeDepartmentId: null,
+          },
+        ],
+        { branchId: "branch-a" },
+      ),
+    ).toBe(true);
+    expect(
+      canCreateEmployeeInScope(
+        [
+          {
+            scopeType: "BRANCH",
+            scopeBranchId: "branch-a",
+            scopeDepartmentId: null,
+          },
+        ],
+        { branchId: "branch-b" },
+      ),
+    ).toBe(false);
+    expect(
+      canCreateEmployeeInScope(
+        [
+          {
+            scopeType: "DEPARTMENT",
+            scopeBranchId: null,
+            scopeDepartmentId: "department-a",
+          },
+        ],
+        { departmentId: "department-a" },
+      ),
+    ).toBe(true);
+  });
+
   it("allows every employee when an ALL scope is present", () => {
     expect(
       employeeScopeWhere(

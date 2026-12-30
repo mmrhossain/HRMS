@@ -112,6 +112,42 @@ databaseTests("login and logout", () => {
     ).not.toBeNull();
   });
 
+  it("rejects missing and malformed access tokens", async () => {
+    const missingToken = await request(app).get("/api/v1/auth/me");
+    const malformedToken = await request(app)
+      .get("/api/v1/auth/me")
+      .set("cookie", "hrms_access=not-a-jwt");
+
+    expect(missingToken.status).toBe(401);
+    expect(malformedToken.status).toBe(401);
+  });
+
+  it("rejects active sessions after the account is deactivated", async () => {
+    const agent = request.agent(app);
+    const login = await agent
+      .post("/api/v1/auth/login")
+      .set("origin", env.CLIENT_URL)
+      .send({ email, password });
+    expect(login.status).toBe(200);
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { isActive: false },
+    });
+    try {
+      expect((await agent.get("/api/v1/auth/me")).status).toBe(401);
+      const refresh = await agent
+        .post("/api/v1/auth/refresh")
+        .set("origin", env.CLIENT_URL);
+      expect(refresh.status).toBe(401);
+    } finally {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { isActive: true },
+      });
+    }
+  });
+
   it("uses the same response for unknown users and wrong passwords", async () => {
     const wrongPassword = await request(app)
       .post("/api/v1/auth/login")

@@ -45,3 +45,23 @@ export const employeeRecordScopeWhere = (
 ): Prisma.EmployeeWhereInput => ({
   AND: [{ id: targetEmployeeId }, employeeScopeWhere(scopes, employeeId)],
 });
+
+export const canCreateEmployeeInScope = (
+  scopes: AuthorizationContext["scopes"],
+  assignment: { branchId?: string | null; departmentId?: string | null },
+): boolean =>
+  scopes.some((scope) => {
+    if (scope.scopeType === "ALL") return true;
+    if (scope.scopeType === "BRANCH") {
+      return Boolean(
+        scope.scopeBranchId && scope.scopeBranchId === assignment.branchId,
+      );
+    }
+    if (scope.scopeType === "DEPARTMENT") {
+      return Boolean(
+        scope.scopeDepartmentId &&
+        scope.scopeDepartmentId === assignment.departmentId,
+      );
+    }
+    return false;
+  });

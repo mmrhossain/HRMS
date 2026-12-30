@@ -38,6 +38,11 @@ protectedApp.get(
   requirePermission(permissionKey),
   (req, res) => res.status(200).json(req.authorization),
 );
+protectedApp.get(
+  "/unauthenticated",
+  requirePermission(permissionKey),
+  (_req, res) => res.sendStatus(200),
+);
 
 databaseTests("permission authorization", () => {
   beforeAll(async () => {
@@ -67,6 +72,11 @@ databaseTests("permission authorization", () => {
   it("denies a user without the requested permission", async () => {
     const response = await request(protectedApp).get("/protected");
     expect(response.status).toBe(403);
+  });
+
+  it("requires authentication before checking permissions", async () => {
+    const response = await request(protectedApp).get("/unauthenticated");
+    expect(response.status).toBe(401);
   });
 
   it("loads permission scopes from assigned roles", async () => {
