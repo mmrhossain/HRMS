@@ -1,6 +1,7 @@
 import { ConflictError, NotFoundError } from "../../common/errors/app-error.js";
 import { paginationMeta } from "../../common/utils/pagination.js";
 import { prisma } from "../../database/prisma.js";
+import { writeAuditLog } from "../audit/audit.service.js";
 import type {
   MasterListQuery,
   MasterRecordInput,
@@ -57,22 +58,70 @@ export const masterDataServices = {
       if (!record) throw new NotFoundError("Branch not found");
       return record;
     },
-    create: (input: MasterRecordInput) =>
-      prisma.branch.create({
-        data: {
-          name: required(input.name),
-          code: required(input.code),
-          ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
-        },
+    create: (input: MasterRecordInput, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const record = await transaction.branch.create({
+          data: {
+            name: required(input.name),
+            code: required(input.code),
+            ...(input.isActive === undefined
+              ? {}
+              : { isActive: input.isActive }),
+          },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "BRANCH_CREATED",
+          "Branch",
+          record.id,
+          null,
+          record,
+        );
+        return record;
       }),
-    update: async (id: string, input: MasterRecordInput) => {
-      await masterDataServices.branches.get(id);
-      return prisma.branch.update({ where: { id }, data: input });
-    },
-    deactivate: async (id: string) => {
-      await masterDataServices.branches.get(id);
-      return prisma.branch.update({ where: { id }, data: { isActive: false } });
-    },
+    update: (
+      id: string,
+      input: MasterRecordInput,
+      metadata: MasterRequestMetadata,
+    ) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.branch.findUnique({ where: { id } });
+        if (!before) throw new NotFoundError("Branch not found");
+        const record = await transaction.branch.update({
+          where: { id },
+          data: input,
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "BRANCH_UPDATED",
+          "Branch",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
+    deactivate: (id: string, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.branch.findUnique({ where: { id } });
+        if (!before) throw new NotFoundError("Branch not found");
+        const record = await transaction.branch.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "BRANCH_DEACTIVATED",
+          "Branch",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
   },
   departments: {
     list: (query: MasterListQuery) => {
@@ -98,31 +147,84 @@ export const masterDataServices = {
       if (!record) throw new NotFoundError("Department not found");
       return record;
     },
-    create: async (input: MasterRecordInput) => {
+    create: async (
+      input: MasterRecordInput,
+      metadata: MasterRequestMetadata,
+    ) => {
       await validateDepartmentBranch(input.branchId);
-      return prisma.department.create({
-        data: {
-          name: required(input.name),
-          code: required(input.code),
-          branchId: input.branchId ?? null,
-          ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
-        },
+      return prisma.$transaction(async (transaction) => {
+        const record = await transaction.department.create({
+          data: {
+            name: required(input.name),
+            code: required(input.code),
+            branchId: input.branchId ?? null,
+            ...(input.isActive === undefined
+              ? {}
+              : { isActive: input.isActive }),
+          },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "DEPARTMENT_CREATED",
+          "Department",
+          record.id,
+          null,
+          record,
+        );
+        return record;
       });
     },
-    update: async (id: string, input: MasterRecordInput) => {
-      await masterDataServices.departments.get(id);
+    update: async (
+      id: string,
+      input: MasterRecordInput,
+      metadata: MasterRequestMetadata,
+    ) => {
       if (input.branchId !== undefined) {
         await validateDepartmentBranch(input.branchId);
       }
-      return prisma.department.update({ where: { id }, data: input });
-    },
-    deactivate: async (id: string) => {
-      await masterDataServices.departments.get(id);
-      return prisma.department.update({
-        where: { id },
-        data: { isActive: false },
+      return prisma.$transaction(async (transaction) => {
+        const before = await transaction.department.findUnique({
+          where: { id },
+        });
+        if (!before) throw new NotFoundError("Department not found");
+        const record = await transaction.department.update({
+          where: { id },
+          data: input,
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "DEPARTMENT_UPDATED",
+          "Department",
+          id,
+          before,
+          record,
+        );
+        return record;
       });
     },
+    deactivate: async (id: string, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.department.findUnique({
+          where: { id },
+        });
+        if (!before) throw new NotFoundError("Department not found");
+        const record = await transaction.department.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "DEPARTMENT_DEACTIVATED",
+          "Department",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
   },
   designations: {
     list: (query: MasterListQuery) => {
@@ -144,25 +246,74 @@ export const masterDataServices = {
       if (!record) throw new NotFoundError("Designation not found");
       return record;
     },
-    create: (input: MasterRecordInput) =>
-      prisma.designation.create({
-        data: {
-          name: required(input.name),
-          code: required(input.code),
-          ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
-        },
+    create: (input: MasterRecordInput, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const record = await transaction.designation.create({
+          data: {
+            name: required(input.name),
+            code: required(input.code),
+            ...(input.isActive === undefined
+              ? {}
+              : { isActive: input.isActive }),
+          },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "DESIGNATION_CREATED",
+          "Designation",
+          record.id,
+          null,
+          record,
+        );
+        return record;
       }),
-    update: async (id: string, input: MasterRecordInput) => {
-      await masterDataServices.designations.get(id);
-      return prisma.designation.update({ where: { id }, data: input });
-    },
-    deactivate: async (id: string) => {
-      await masterDataServices.designations.get(id);
-      return prisma.designation.update({
-        where: { id },
-        data: { isActive: false },
-      });
-    },
+    update: (
+      id: string,
+      input: MasterRecordInput,
+      metadata: MasterRequestMetadata,
+    ) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.designation.findUnique({
+          where: { id },
+        });
+        if (!before) throw new NotFoundError("Designation not found");
+        const record = await transaction.designation.update({
+          where: { id },
+          data: input,
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "DESIGNATION_UPDATED",
+          "Designation",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
+    deactivate: (id: string, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.designation.findUnique({
+          where: { id },
+        });
+        if (!before) throw new NotFoundError("Designation not found");
+        const record = await transaction.designation.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "DESIGNATION_DEACTIVATED",
+          "Designation",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
   },
   jobGrades: {
     list: (query: MasterListQuery) => {
@@ -184,25 +335,70 @@ export const masterDataServices = {
       if (!record) throw new NotFoundError("Job grade not found");
       return record;
     },
-    create: (input: MasterRecordInput) =>
-      prisma.jobGrade.create({
-        data: {
-          name: required(input.name),
-          code: required(input.code),
-          ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
-        },
+    create: (input: MasterRecordInput, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const record = await transaction.jobGrade.create({
+          data: {
+            name: required(input.name),
+            code: required(input.code),
+            ...(input.isActive === undefined
+              ? {}
+              : { isActive: input.isActive }),
+          },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "JOB_GRADE_CREATED",
+          "JobGrade",
+          record.id,
+          null,
+          record,
+        );
+        return record;
       }),
-    update: async (id: string, input: MasterRecordInput) => {
-      await masterDataServices.jobGrades.get(id);
-      return prisma.jobGrade.update({ where: { id }, data: input });
-    },
-    deactivate: async (id: string) => {
-      await masterDataServices.jobGrades.get(id);
-      return prisma.jobGrade.update({
-        where: { id },
-        data: { isActive: false },
-      });
-    },
+    update: (
+      id: string,
+      input: MasterRecordInput,
+      metadata: MasterRequestMetadata,
+    ) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.jobGrade.findUnique({ where: { id } });
+        if (!before) throw new NotFoundError("Job grade not found");
+        const record = await transaction.jobGrade.update({
+          where: { id },
+          data: input,
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "JOB_GRADE_UPDATED",
+          "JobGrade",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
+    deactivate: (id: string, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.jobGrade.findUnique({ where: { id } });
+        if (!before) throw new NotFoundError("Job grade not found");
+        const record = await transaction.jobGrade.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "JOB_GRADE_DEACTIVATED",
+          "JobGrade",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
   },
   workLocations: {
     list: (query: MasterListQuery) => {
@@ -224,31 +420,108 @@ export const masterDataServices = {
       if (!record) throw new NotFoundError("Work location not found");
       return record;
     },
-    create: (input: MasterRecordInput) =>
-      prisma.workLocation.create({
-        data: {
-          name: required(input.name),
-          code: required(input.code),
-          ...(input.isActive === undefined ? {} : { isActive: input.isActive }),
-        },
+    create: (input: MasterRecordInput, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const record = await transaction.workLocation.create({
+          data: {
+            name: required(input.name),
+            code: required(input.code),
+            ...(input.isActive === undefined
+              ? {}
+              : { isActive: input.isActive }),
+          },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "WORK_LOCATION_CREATED",
+          "WorkLocation",
+          record.id,
+          null,
+          record,
+        );
+        return record;
       }),
-    update: async (id: string, input: MasterRecordInput) => {
-      await masterDataServices.workLocations.get(id);
-      return prisma.workLocation.update({ where: { id }, data: input });
-    },
-    deactivate: async (id: string) => {
-      await masterDataServices.workLocations.get(id);
-      return prisma.workLocation.update({
-        where: { id },
-        data: { isActive: false },
-      });
-    },
+    update: (
+      id: string,
+      input: MasterRecordInput,
+      metadata: MasterRequestMetadata,
+    ) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.workLocation.findUnique({
+          where: { id },
+        });
+        if (!before) throw new NotFoundError("Work location not found");
+        const record = await transaction.workLocation.update({
+          where: { id },
+          data: input,
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "WORK_LOCATION_UPDATED",
+          "WorkLocation",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
+    deactivate: (id: string, metadata: MasterRequestMetadata) =>
+      prisma.$transaction(async (transaction) => {
+        const before = await transaction.workLocation.findUnique({
+          where: { id },
+        });
+        if (!before) throw new NotFoundError("Work location not found");
+        const record = await transaction.workLocation.update({
+          where: { id },
+          data: { isActive: false },
+        });
+        await writeMasterAudit(
+          transaction,
+          metadata,
+          "WORK_LOCATION_DEACTIVATED",
+          "WorkLocation",
+          id,
+          before,
+          record,
+        );
+        return record;
+      }),
   },
 };
 
 export type MasterDataServices = typeof masterDataServices;
 export type MasterDataResource = keyof MasterDataServices;
 export type MasterDataListResponse = MasterListResult;
+
+export type MasterRequestMetadata = {
+  actorUserId: string;
+  ipAddress?: string;
+  userAgent?: string;
+  requestId?: string;
+};
+
+const writeMasterAudit = async (
+  transaction: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  metadata: MasterRequestMetadata,
+  action: string,
+  entityType: string,
+  entityId: string,
+  before: object | null,
+  after: object,
+) =>
+  writeAuditLog(transaction, {
+    actorUserId: metadata.actorUserId,
+    action,
+    entityType,
+    entityId,
+    after,
+    ...(before === null ? {} : { before }),
+    ipAddress: metadata.ipAddress?.slice(0, 45),
+    userAgent: metadata.userAgent?.slice(0, 512),
+    requestId: metadata.requestId,
+  });
 
 const required = (value: string | undefined): string => {
   if (value === undefined)

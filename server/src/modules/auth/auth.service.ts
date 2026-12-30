@@ -5,6 +5,7 @@ import { UnauthorizedError } from "../../common/errors/app-error.js";
 import { env } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
 import { prisma } from "../../database/prisma.js";
+import { writeAuditLog } from "../audit/audit.service.js";
 import {
   ACCOUNT_LOCKOUT_MS,
   AUTH_TOKEN_AUDIENCE,
@@ -75,20 +76,18 @@ const auditSessionChange = async (
     reason: string;
   },
 ): Promise<void> => {
-  await transaction.auditLog.create({
-    data: {
-      actorUserId: data.userId,
-      action: data.action,
-      entityType: "AuthSession",
-      entityId: data.sessionId,
-      before: data.before,
-      after: data.after,
-      metadata: { reason: data.reason },
-      ipAddress: data.metadata.ipAddress?.slice(0, 45),
-      userAgent: data.metadata.userAgent?.slice(0, 512),
-      requestId: data.metadata.requestId,
-      occurredAt: data.now,
-    },
+  await writeAuditLog(transaction, {
+    actorUserId: data.userId,
+    action: data.action,
+    entityType: "AuthSession",
+    entityId: data.sessionId,
+    before: data.before,
+    after: data.after,
+    metadata: { reason: data.reason },
+    ipAddress: data.metadata.ipAddress?.slice(0, 45),
+    userAgent: data.metadata.userAgent?.slice(0, 512),
+    requestId: data.metadata.requestId,
+    occurredAt: data.now,
   });
 };
 

@@ -1,4 +1,5 @@
 import { NotFoundError } from "../../common/errors/app-error.js";
+import { writeAuditLog } from "../audit/audit.service.js";
 import { prisma } from "../../database/prisma.js";
 import type { UpdateOrganizationSettingsInput } from "./organization.validation.js";
 
@@ -45,18 +46,16 @@ export const updateOrganizationSettings = async (
       select: organizationSettingsSelect,
     });
 
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: metadata.actorUserId,
-        action: "ORGANIZATION_SETTINGS_UPDATED",
-        entityType: "Organization",
-        entityId: current.id,
-        before: current,
-        after: updated,
-        ipAddress: metadata.ipAddress?.slice(0, 45),
-        userAgent: metadata.userAgent?.slice(0, 512),
-        requestId: metadata.requestId,
-      },
+    await writeAuditLog(transaction, {
+      actorUserId: metadata.actorUserId,
+      action: "ORGANIZATION_SETTINGS_UPDATED",
+      entityType: "Organization",
+      entityId: current.id,
+      before: current,
+      after: updated,
+      ipAddress: metadata.ipAddress?.slice(0, 45),
+      userAgent: metadata.userAgent?.slice(0, 512),
+      requestId: metadata.requestId,
     });
 
     return updated;

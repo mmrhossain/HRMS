@@ -134,3 +134,14 @@ date, and records the separation event and audit entry in one transaction.
 assignment, restores an `ONBOARDING` or `ACTIVE` status, and clears current
 separation fields. The `REHIRED` event payload keeps the previous separation
 type, reason, and last working date.
+
+Separation values `RESIGNED`, `TERMINATED`, `RETIRED`, `CONTRACT_END`, and
+`DEATH` are stored on the employee. Since `LifecycleEventType` has no separate
+values for retirement, contract end, or death, those events use `TERMINATED`;
+the exact separation type is included in the event payload.
+
+Employee, lifecycle, organization settings, organization master-data, and
+authentication session changes write audit records in the same database
+transaction as the change. Audit records include the actor, action, entity,
+request ID, request network metadata, and before/after snapshots where
+available. Passwords, tokens, and cookie values are not included in audit data.

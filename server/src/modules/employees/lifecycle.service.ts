@@ -6,6 +6,7 @@ import {
 import type { AuthorizationContext } from "../../common/types/auth-context.js";
 import { paginationMeta } from "../../common/utils/pagination.js";
 import { employeeRecordScopeWhere } from "../access-control/employee-scope.js";
+import { writeAuditLog } from "../audit/audit.service.js";
 import { prisma } from "../../database/prisma.js";
 import type { EmployeeRequestMetadata } from "./employee.service.js";
 import {
@@ -233,27 +234,25 @@ export const separateEmployee = async (
       },
       select: { id: true },
     });
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: metadata.actorUserId,
-        action: "EMPLOYEE_SEPARATED",
-        entityType: "Employee",
-        entityId: employee.id,
-        before: {
-          employmentStatus: employee.employmentStatus,
-          assignment: assignmentSnapshot(current),
-        },
-        after: {
-          employmentStatus: separatedEmployee.employmentStatus,
-          separationType: separatedEmployee.separationType,
-          lastWorkingDate: separatedEmployee.lastWorkingDate?.toISOString(),
-          assignment: assignmentSnapshot(closedAssignment),
-          lifecycleEventId: event.id,
-        },
-        ipAddress: metadata.ipAddress?.slice(0, 45),
-        userAgent: metadata.userAgent?.slice(0, 512),
-        requestId: metadata.requestId,
+    await writeAuditLog(transaction, {
+      actorUserId: metadata.actorUserId,
+      action: "EMPLOYEE_SEPARATED",
+      entityType: "Employee",
+      entityId: employee.id,
+      before: {
+        employmentStatus: employee.employmentStatus,
+        assignment: assignmentSnapshot(current),
       },
+      after: {
+        employmentStatus: separatedEmployee.employmentStatus,
+        separationType: separatedEmployee.separationType,
+        lastWorkingDate: separatedEmployee.lastWorkingDate?.toISOString(),
+        assignment: assignmentSnapshot(closedAssignment),
+        lifecycleEventId: event.id,
+      },
+      ipAddress: metadata.ipAddress?.slice(0, 45),
+      userAgent: metadata.userAgent?.slice(0, 512),
+      requestId: metadata.requestId,
     });
 
     return {
@@ -395,29 +394,27 @@ export const rehireEmployee = async (
       },
       select: { id: true },
     });
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: metadata.actorUserId,
-        action: "EMPLOYEE_REHIRED",
-        entityType: "Employee",
-        entityId: employee.id,
-        before: {
-          employmentStatus: employee.employmentStatus,
-          ...previousSeparation,
-          assignment: previousAssignment
-            ? assignmentSnapshot(previousAssignment)
-            : null,
-        },
-        after: {
-          employmentStatus: rehiredEmployee.employmentStatus,
-          employmentType: rehiredEmployee.employmentType,
-          assignment: assignmentSnapshot(newAssignment),
-          lifecycleEventId: event.id,
-        },
-        ipAddress: metadata.ipAddress?.slice(0, 45),
-        userAgent: metadata.userAgent?.slice(0, 512),
-        requestId: metadata.requestId,
+    await writeAuditLog(transaction, {
+      actorUserId: metadata.actorUserId,
+      action: "EMPLOYEE_REHIRED",
+      entityType: "Employee",
+      entityId: employee.id,
+      before: {
+        employmentStatus: employee.employmentStatus,
+        ...previousSeparation,
+        assignment: previousAssignment
+          ? assignmentSnapshot(previousAssignment)
+          : null,
       },
+      after: {
+        employmentStatus: rehiredEmployee.employmentStatus,
+        employmentType: rehiredEmployee.employmentType,
+        assignment: assignmentSnapshot(newAssignment),
+        lifecycleEventId: event.id,
+      },
+      ipAddress: metadata.ipAddress?.slice(0, 45),
+      userAgent: metadata.userAgent?.slice(0, 512),
+      requestId: metadata.requestId,
     });
 
     return {

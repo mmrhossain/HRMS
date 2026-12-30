@@ -4,6 +4,7 @@ import {
 } from "../../common/errors/app-error.js";
 import type { AuthorizationContext } from "../../common/types/auth-context.js";
 import { generateEmployeeId } from "../../common/utils/employee-id.js";
+import { writeAuditLog } from "../audit/audit.service.js";
 import {
   canCreateEmployeeInScope,
   employeeRecordScopeWhere,
@@ -131,22 +132,20 @@ export const createEmployee = async (
       select: { id: true },
     });
 
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: metadata.actorUserId,
-        action: "EMPLOYEE_CREATED",
-        entityType: "Employee",
-        entityId: employee.id,
-        after: {
-          employeeId: employee.employeeId,
-          profileId: profile.id,
-          assignmentId: assignment.id,
-          lifecycleEventId: lifecycleEvent.id,
-        },
-        ipAddress: metadata.ipAddress?.slice(0, 45),
-        userAgent: metadata.userAgent?.slice(0, 512),
-        requestId: metadata.requestId,
+    await writeAuditLog(transaction, {
+      actorUserId: metadata.actorUserId,
+      action: "EMPLOYEE_CREATED",
+      entityType: "Employee",
+      entityId: employee.id,
+      after: {
+        employeeId: employee.employeeId,
+        profileId: profile.id,
+        assignmentId: assignment.id,
+        lifecycleEventId: lifecycleEvent.id,
       },
+      ipAddress: metadata.ipAddress?.slice(0, 45),
+      userAgent: metadata.userAgent?.slice(0, 512),
+      requestId: metadata.requestId,
     });
 
     return {
@@ -214,18 +213,16 @@ export const updateEmployeeProfile = async (
       data: input,
       select: employeeProfileSelect,
     });
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: metadata.actorUserId,
-        action: "EMPLOYEE_PROFILE_UPDATED",
-        entityType: "EmployeeProfile",
-        entityId: updated.id,
-        before: asAuditProfile(employee.profile),
-        after: asAuditProfile(updated),
-        ipAddress: metadata.ipAddress?.slice(0, 45),
-        userAgent: metadata.userAgent?.slice(0, 512),
-        requestId: metadata.requestId,
-      },
+    await writeAuditLog(transaction, {
+      actorUserId: metadata.actorUserId,
+      action: "EMPLOYEE_PROFILE_UPDATED",
+      entityType: "EmployeeProfile",
+      entityId: updated.id,
+      before: asAuditProfile(employee.profile),
+      after: asAuditProfile(updated),
+      ipAddress: metadata.ipAddress?.slice(0, 45),
+      userAgent: metadata.userAgent?.slice(0, 512),
+      requestId: metadata.requestId,
     });
 
     return updated;

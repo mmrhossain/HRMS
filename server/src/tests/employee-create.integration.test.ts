@@ -24,8 +24,14 @@ let transferBranchId: string | undefined;
 let employeeId: string | undefined;
 let roleId: string | undefined;
 const createdPermissionIds: string[] = [];
-const permissionKeys = ["employee.create", "employee.read", "employee.update"];
+const permissionKeys = [
+  "employee.create",
+  "employee.read",
+  "employee.update",
+  "organization.manage",
+];
 const password = "employee-create-test-password";
+let managedBranchId: string | undefined;
 
 if (
   runDatabaseTests &&
@@ -125,6 +131,12 @@ databaseTests("employee creation and profile management", () => {
     if (transferBranchId) {
       await prisma.branch.delete({ where: { id: transferBranchId } });
     }
+    if (managedBranchId) {
+      await prisma.auditLog.deleteMany({
+        where: { entityId: managedBranchId },
+      });
+      await prisma.branch.delete({ where: { id: managedBranchId } });
+    }
     if (userId) {
       await prisma.auditLog.deleteMany({ where: { actorUserId: userId } });
       await prisma.user.delete({ where: { id: userId } });
@@ -142,6 +154,40 @@ databaseTests("employee creation and profile management", () => {
       .set("origin", env.CLIENT_URL)
       .send({ email, password });
     expect(login.status).toBe(200);
+
+    const createdBranch = await agent
+      .post("/api/v1/organization/branches")
+      .set("origin", env.CLIENT_URL)
+      .send({
+        name: `Managed Branch ${suffix}`,
+        code: `MB${suffix.slice(0, 8)}`,
+      });
+    expect(createdBranch.status).toBe(201);
+    managedBranchId = createdBranch.body.data.id;
+
+    const updatedBranch = await agent
+      .patch(`/api/v1/organization/branches/${managedBranchId}`)
+      .set("origin", env.CLIENT_URL)
+      .send({ name: `Updated Branch ${suffix}` });
+    expect(updatedBranch.status).toBe(200);
+
+    const deactivatedBranch = await agent
+      .delete(`/api/v1/organization/branches/${managedBranchId}`)
+      .set("origin", env.CLIENT_URL);
+    expect(deactivatedBranch.status).toBe(200);
+    expect(
+      await prisma.auditLog.findMany({
+        where: { entityId: managedBranchId },
+        orderBy: { action: "asc" },
+        select: { action: true, before: true, after: true, requestId: true },
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: "BRANCH_CREATED", before: null }),
+        expect.objectContaining({ action: "BRANCH_UPDATED" }),
+        expect.objectContaining({ action: "BRANCH_DEACTIVATED" }),
+      ]),
+    );
 
     const created = await agent
       .post("/api/v1/employees")

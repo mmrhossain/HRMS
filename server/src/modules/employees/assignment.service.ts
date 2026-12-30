@@ -6,6 +6,7 @@ import {
   ValidationError,
 } from "../../common/errors/app-error.js";
 import { employeeRecordScopeWhere } from "../access-control/employee-scope.js";
+import { writeAuditLog } from "../audit/audit.service.js";
 import { prisma } from "../../database/prisma.js";
 import type { EmployeeRequestMetadata } from "./employee.service.js";
 import type { TransferAssignmentInput } from "./assignment.validation.js";
@@ -263,25 +264,23 @@ export const transferEmployeeAssignment = async (
       },
       select: { id: true },
     });
-    await transaction.auditLog.create({
-      data: {
-        actorUserId: metadata.actorUserId,
-        action:
-          input.type === "PROMOTED"
-            ? "EMPLOYEE_PROMOTED"
-            : "EMPLOYEE_TRANSFERRED",
-        entityType: "EmploymentAssignment",
-        entityId: assignment.id,
-        before: assignmentAuditValue(current),
-        after: {
-          ...assignmentAuditValue(assignment),
-          previousAssignmentId: previous.id,
-          lifecycleEventId: lifecycleEvent.id,
-        },
-        ipAddress: metadata.ipAddress?.slice(0, 45),
-        userAgent: metadata.userAgent?.slice(0, 512),
-        requestId: metadata.requestId,
+    await writeAuditLog(transaction, {
+      actorUserId: metadata.actorUserId,
+      action:
+        input.type === "PROMOTED"
+          ? "EMPLOYEE_PROMOTED"
+          : "EMPLOYEE_TRANSFERRED",
+      entityType: "EmploymentAssignment",
+      entityId: assignment.id,
+      before: assignmentAuditValue(current),
+      after: {
+        ...assignmentAuditValue(assignment),
+        previousAssignmentId: previous.id,
+        lifecycleEventId: lifecycleEvent.id,
       },
+      ipAddress: metadata.ipAddress?.slice(0, 45),
+      userAgent: metadata.userAgent?.slice(0, 512),
+      requestId: metadata.requestId,
     });
 
     return {
